@@ -1,9 +1,12 @@
 import os
 import tempfile
 from contextlib import suppress
+from pathlib import Path
+import time
 
 import httpx
 import libtorrent as lt
+from torrra.core.config import config
 
 
 async def resolve_magnet_uri(input_uri: str) -> str | None:
@@ -23,6 +26,22 @@ async def resolve_magnet_uri(input_uri: str) -> str | None:
         # if its a .torrent file
         content_type = resp.headers.get("content-type", "")
         if "application/x-bittorrent" in content_type or input_uri.endswith(".torrent"):
+            # persist .torrent for testing
+            try:
+                downloads_dir = Path(str(config.get("general.download_path")))
+                torrents_dir = downloads_dir / "torrents"
+                torrents_dir.mkdir(parents=True, exist_ok=True)
+
+                # try to infer filename from URL; fallback to timestamp
+                inferred_name = Path(input_uri).name or f"torrent_{int(time.time())}.torrent"
+                if not inferred_name.endswith(".torrent"):
+                    inferred_name = inferred_name + ".torrent"
+                permanent_path = torrents_dir / inferred_name
+                with open(permanent_path, "wb") as f:
+                    f.write(resp.content)
+            except Exception as e:
+                print(f"failed to save .torrent file: {e}")
+
             with tempfile.NamedTemporaryFile(suffix=".torrent", delete=False) as tmp:
                 tmp.write(resp.content)
                 tmp_path = tmp.name

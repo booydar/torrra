@@ -1,16 +1,21 @@
+import shlex
+import subprocess
 import threading
 import time
 import webbrowser
 from contextlib import suppress
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, cast
+from urllib.parse import quote
+
 from typing_extensions import override
 
 from textual import on, work
 from textual.app import ComposeResult
 from textual.containers import Container, Horizontal, Vertical
 from textual.message import Message
-from textual.screen import Screen
-from textual.widgets import Input, ProgressBar, Static
+from textual.screen import ModalScreen, Screen
+from textual.widgets import Input, ListItem, ListView, ProgressBar, Static
 
 from torrra._types import Indexer, Torrent
 from torrra.core.config import config
@@ -22,6 +27,32 @@ from torrra.widgets.spinner import SpinnerWidget
 
 if TYPE_CHECKING:
     import libtorrent as lt
+
+
+class StreamOrDownloadDialog(ModalScreen[str | None]):
+    def __init__(self, title: str) -> None:
+        super().__init__()
+        self._title = title
+
+    @override
+    def compose(self) -> ComposeResult:
+        with Vertical(id="stream-or-download-dialog"):
+            yield Static(f"[b]{self._title}[/b]")
+            yield Static("Select an action (↑/↓, enter)", classes="dialog-hint")
+            yield ListView(
+                ListItem(Static("Download"), id="download"),
+                ListItem(Static("Stream"), id="stream"),
+            )
+
+    def on_mount(self) -> None:
+        self.query_one(ListView).focus()
+
+    def on_list_view_selected(self, event: ListView.Selected) -> None:
+        if event.item and event.item.id:
+            self.dismiss(event.item.id)
+
+    def action_close_modal(self) -> None:
+        self.dismiss(None)
 
 
 class SearchScreen(Screen[None]):
@@ -77,6 +108,7 @@ class SearchScreen(Screen[None]):
         self._download_status_label: Static
         self._download_progressbar: ProgressBar
         self._download_progressbar_and_actions: Horizontal
+        self._magnet_titles: dict[str, str] = {}
 
     # --------------------------------------------------
     # COMPOSE
@@ -220,6 +252,7 @@ class SearchScreen(Screen[None]):
                 continue
 
             seen.add(torrent.magnet_uri)
+            self._magnet_titles[torrent.magnet_uri] = torrent.title
             self._table.add_row(
                 str(idx + 1),
                 torrent.title,
@@ -241,7 +274,24 @@ class SearchScreen(Screen[None]):
         self._update_download_status("[b $success]Fetching Metadata...[/]")
 
         resolved = await resolve_magnet_uri(magnet_uri)
-        self._handle_magnet_uri(resolved)
+        if not resolved:
+            self._update_download_status("[$error]Invalid magnet URI[/]")
+            self._search_input.disabled = False
+            self._table.disabled = False
+            return
+
+        self._persist_magnet_uri(resolved)
+
+        dialog_title = self._magnet_titles.get(magnet_uri, "Select action")
+        choice = await self.app.push_screen_wait(StreamOrDownloadDialog(dialog_title))
+
+        if choice == "stream":
+            self._stream_via_torrserver(resolved)
+        elif choice == "download":
+            self._handle_magnet_uri(resolved)
+        else:
+            self._search_input.disabled = False
+            self._table.disabled = False
 
     def _handle_magnet_uri(self, magnet_uri: str | None) -> None:
         if not magnet_uri:
@@ -360,6 +410,56 @@ class SearchScreen(Screen[None]):
     # --------------------------------------------------
     # HELPERS
     # --------------------------------------------------
+    def _persist_magnet_uri(self, magnet_uri: str) -> None:
+        try:
+            downloads_dir = Path(str(config.get("general.download_path")))
+            downloads_dir.mkdir(parents=True, exist_ok=True)
+            with open(downloads_dir / "magnets.txt", "a", encoding="utf-8") as f:
+                f.write(magnet_uri + "\n")
+        except Exception as e:
+            self.log.error(f"failed to save magnet URI: {e}")
+
+    @work(exclusive=True)
+    async def _stream_via_torrserver(self, magnet_uri: str) -> None:
+        torrserver_url = config.get("general.torrserver_url", "http://localhost:8090")
+        mpv_command = config.get("general.mpv_command", "mpv")
+        file_index = config.get("general.torrserver_file_index", 0)
+
+        params: dict[str, Any] = {"link": magnet_uri, "play": "1"}
+        if isinstance(file_index, int) and file_index >= 0:
+            params["index"] = str(file_index)
+
+        stream_endpoint = torrserver_url.rstrip("/") + "/stream"
+        query = "&".join(
+            f"{key}={quote(str(value), safe='')}" if isinstance(value, str) else f"{key}={value}"
+            for key, value in params.items()
+        )
+        stream_url = f"{stream_endpoint}?{query}"
+
+        try:
+            self._update_download_status(
+                "[b $success]Streaming via TorrServer[/] (launching mpv...)"
+            )
+            self._launch_mpv(mpv_command, stream_url)
+        except Exception as e:
+            self._update_download_status(f"[$error]Streaming failed: {e}[/]")
+        finally:
+            self._search_input.disabled = False
+            self._table.disabled = False
+
+    def _launch_mpv(self, command: str, stream_url: str) -> None:
+        try:
+            args = shlex.split(command)
+            subprocess.Popen(
+                [*args, stream_url],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        except FileNotFoundError:
+            self._update_download_status("[$error]mpv command not found[/]")
+        except Exception as e:
+            self._update_download_status(f"[$error]Failed to launch mpv: {e}[/]")
+
     def _get_indexer_instance(self) -> BaseIndexer:
         if self._indexer_instance_cache:
             return self._indexer_instance_cache
