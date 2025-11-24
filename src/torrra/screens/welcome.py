@@ -1,10 +1,8 @@
-from typing_extensions import override
-
-from textual import on
 from textual.app import ComposeResult
 from textual.containers import Container, Grid
 from textual.screen import Screen
 from textual.widgets import Input, Static
+from typing_extensions import override
 
 from torrra._types import Indexer
 from torrra._version import __version__
@@ -43,15 +41,10 @@ class WelcomeScreen(Screen[str]):
                 with Grid():
                     yield Static("[key binds]", id="title", markup=False)
                     yield Static("[q]uit", markup=False)
-                    yield Static("q", classes="key")
-                    yield Static("[esc]ape focus", markup=False)
-                    yield Static("esc", classes="key")
+                    yield Static("ctrl+q", classes="key")
                     yield Static("[t]heme switcher", markup=False)
                     yield Static("ctrl+t", classes="key")
 
-    @on(Input.Submitted, "#search")
-    async def handle_search(self, event: Input.Submitted) -> None:
-        query = event.value
-
-        if query and query.strip():
+    async def on_input_submitted(self, event: Input.Submitted) -> None:
+        if query := event.value.strip():
             self.dismiss(query)
