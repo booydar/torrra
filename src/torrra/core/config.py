@@ -122,6 +122,10 @@ class Config:
                 "theme": "textual-dark",
                 "use_cache": True,
                 "cache_ttl": DEFAULT_CACHE_TTL,
+                "torrserver_url": "http://localhost:8090",
+                "mpv_command": "mpv",
+                "torrserver_file_index": 0,
+                "torrserver_wait_seconds": 3,
             }
         }
 
