@@ -94,7 +94,7 @@ class SearchContentStreaming(SearchContent):
             file_index = selected_index
 
         # Build the stream URL
-        params: dict[str, Any] = {"link": magnet_uri, "play": "1", "index": str(file_index)}
+        params: dict[str, Any] = {"link": magnet_uri, "play": "1", "index": str(file_index + 1)}
         stream_endpoint = torrserver_url.rstrip("/") + "/stream"
         query = "&".join(
             f"{key}={quote(str(value), safe='')}"
