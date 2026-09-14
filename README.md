@@ -1,6 +1,6 @@
 # Torrra - “rrr”
 
-> A Python tool that lets you search and download torrents without leaving your CLI.
+> A Python tool that lets you search for torrents and open them in your preferred client without leaving your CLI.
 
 [![Python Versions](https://img.shields.io/pypi/pyversions/torrra?style=flat-square)](https://pypi.org/project/torrra/)
 [![PyPI](https://img.shields.io/pypi/v/torrra?style=flat-square)](https://pypi.org/project/torrra/)
@@ -12,7 +12,7 @@
 
 ![demo](./docs/_static/demo.gif)
 
-_Torrra_ provides a streamlined command-line interface for torrent search and downloads, powered by Jackett/Prowlarr and Libtorrent. Built with Textual, it offers a beautiful TUI with pause/resume support - all without leaving your terminal.
+_Torrra_ provides a streamlined command-line interface for torrent search, powered by Jackett/Prowlarr. Open a result in your system-preferred torrent client or stream it through TorrServer and mpv from a Textual TUI.
 
 **Full documentation**: https://torrra.readthedocs.io/en/latest/
 
@@ -74,7 +74,9 @@ torrra
 ## Features
 
 - Search with [`Jackett`](https://github.com/Jackett/Jackett) or [`Prowlarr`](https://github.com/Prowlarr/Prowlarr)
-- Download torrents directly with pause/resume support
+- Open magnet links in the system-preferred torrent client, such as Transmission
+- Keep reusable `.torrent` backups in a configurable cache directory
+- Stream through TorrServer and mpv
 - Beautiful and responsive TUI built with [`Textual`](https://textual.textualize.io/)
 - Customizable themes (dark, light, and more)
 - Smart config + opt-in caching for fast searches

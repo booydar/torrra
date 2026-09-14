@@ -1,4 +1,4 @@
-"""Modal dialog for selecting between streaming and downloading."""
+"""Modal dialog for selecting between streaming and an external torrent client."""
 
 from textual.app import ComposeResult
 from textual.containers import Vertical
@@ -8,7 +8,7 @@ from typing_extensions import override
 
 
 class StreamOrDownloadDialog(ModalScreen[str | None]):
-    """Modal dialog to choose between streaming or downloading a torrent."""
+    """Choose between streaming and opening the system torrent client."""
 
     def __init__(self, title: str) -> None:
         super().__init__()
@@ -23,7 +23,7 @@ class StreamOrDownloadDialog(ModalScreen[str | None]):
                 classes="dialog-hint",
             )
             yield ListView(
-                ListItem(Static("Download"), id="download"),
+                ListItem(Static("Open in torrent client"), id="external"),
                 ListItem(Static("Stream"), id="stream"),
             )
 
@@ -36,4 +36,3 @@ class StreamOrDownloadDialog(ModalScreen[str | None]):
 
     def key_escape(self) -> None:
         self.dismiss(None)
-

@@ -6,13 +6,14 @@ from typing import Any, cast
 
 import tomli_w
 import tomllib
-from platformdirs import user_config_dir, user_downloads_dir
+from platformdirs import user_cache_dir, user_config_dir, user_downloads_dir
 
 from torrra.core.constants import DEFAULT_CACHE_TTL
 from torrra.core.exceptions import ConfigError
 
 CONFIG_DIR = Path(user_config_dir("torrra"))
 CONFIG_FILE = CONFIG_DIR / "config.toml"
+DEFAULT_TORRENT_CACHE_PATH = Path(user_cache_dir("torrra")) / "torrents"
 
 # sentinel value used for robust
 # config.get(..., default=...) value check
@@ -111,6 +112,11 @@ class Config:
         try:
             with open(CONFIG_FILE, "rb") as f:
                 self.config = tomllib.load(f)
+
+            general = self.config.get("general")
+            if isinstance(general, dict) and "torrent_cache_path" not in general:
+                general["torrent_cache_path"] = str(DEFAULT_TORRENT_CACHE_PATH)
+                self._save_config()
         except Exception as e:
             print(f"loading config failed: {e}")
 
@@ -118,7 +124,7 @@ class Config:
         self.config = {
             "general": {
                 "download_path": user_downloads_dir(),
-                "download_in_external_client": False,
+                "torrent_cache_path": str(DEFAULT_TORRENT_CACHE_PATH),
                 "theme": "textual-dark",
                 "use_cache": True,
                 "cache_ttl": DEFAULT_CACHE_TTL,

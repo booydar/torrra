@@ -1,7 +1,9 @@
 """Search widget with streaming support via TorrServer."""
 
 import subprocess
+import tempfile
 import time
+from contextlib import suppress
 from typing import Any
 from urllib.parse import quote
 
@@ -9,8 +11,7 @@ from textual import work
 from typing_extensions import override
 
 from torrra.core.config import get_config
-from torrra.core.torrent import get_torrent_manager
-from torrra.utils.magnet import resolve_magnet_uri
+from torrra.utils.magnet import cache_torrent_info, resolve_torrent
 from torrra.widgets.file_selector_dialog import FileSelectorDialog
 from torrra.widgets.search import SearchContent
 from torrra.widgets.stream_dialog import StreamOrDownloadDialog
@@ -21,34 +22,32 @@ class SearchContentStreaming(SearchContent):
 
     @override
     async def key_enter(self) -> None:
-        """Handle Enter key - show dialog to choose between download or stream."""
+        """Show a dialog to choose between the torrent client and streaming."""
         if not self._details_panel.has_focus:
             return
 
-        if not self._selected_torrent:
+        torrent = self._selected_torrent
+        if not torrent:
             return
 
         # resolve magnet URI
-        raw_magnet_uri = self._selected_torrent.magnet_uri
-        resolved_magnet_uri = await resolve_magnet_uri(raw_magnet_uri)
+        raw_magnet_uri = torrent.magnet_uri
+        resolved = await resolve_torrent(raw_magnet_uri)
 
-        if resolved_magnet_uri is None:
+        if resolved is None:
             return
 
         # update with resolved magnet_uri
-        self._selected_torrent.magnet_uri = resolved_magnet_uri
+        torrent.magnet_uri = resolved.magnet_uri
 
-        # Show dialog to choose between download and stream
-        dialog_title = self._selected_torrent.title
+        # Show dialog to choose between the system client and streaming
+        dialog_title = torrent.title
         choice = await self.app.push_screen_wait(StreamOrDownloadDialog(dialog_title))
 
         if choice == "stream":
-            self._stream_via_torrserver(resolved_magnet_uri)
-        elif choice == "download":
-            # Use the original download logic
-            tm = get_torrent_manager()
-            tm.add_torrent(self._selected_torrent)
-            self.post_message(self.DownloadRequested(self._selected_torrent))
+            self._stream_via_torrserver(resolved.magnet_uri)
+        elif choice == "external":
+            self._open_in_external_client(torrent, resolved)
 
     @work(exclusive=True)
     async def _stream_via_torrserver(self, magnet_uri: str) -> None:
@@ -155,34 +154,38 @@ class SearchContentStreaming(SearchContent):
         try:
             session = lt.session()
             session.listen_on(6881, 6891)
-            
-            params = {
-                "save_path": "/tmp",
-                "storage_mode": lt.storage_mode_t.storage_mode_sparse,
-            }
-            
-            handle = lt.add_magnet_uri(session, magnet_uri, params)
-            
-            # Wait for metadata (max 30 seconds)
-            max_wait = 30
-            wait_time = 0
-            while not handle.has_metadata() and wait_time < max_wait:
-                time.sleep(0.5)
-                wait_time += 0.5
-            
-            if not handle.has_metadata():
+
+            with tempfile.TemporaryDirectory(prefix="torrra-metadata-") as temp_dir:
+                params = {
+                    "save_path": temp_dir,
+                    "storage_mode": lt.storage_mode_t.storage_mode_sparse,
+                }
+
+                handle = lt.add_magnet_uri(session, magnet_uri, params)
+
+                # Wait for metadata (max 30 seconds)
+                max_wait = 30
+                wait_time = 0
+                while not handle.has_metadata() and wait_time < max_wait:
+                    time.sleep(0.5)
+                    wait_time += 0.5
+
+                if not handle.has_metadata():
+                    session.remove_torrent(handle)
+                    return []
+
+                torrent_info = handle.get_torrent_info()
+                with suppress(Exception):
+                    cache_torrent_info(torrent_info)
+
+                files_list = []
+
+                # Get all files
+                for i in range(torrent_info.num_files()):
+                    file_entry = torrent_info.file_at(i)
+                    files_list.append((i, file_entry.path, file_entry.size))
+
                 session.remove_torrent(handle)
-                return []
-            
-            torrent_info = handle.get_torrent_info()
-            files_list = []
-            
-            # Get all files
-            for i in range(torrent_info.num_files()):
-                file_entry = torrent_info.file_at(i)
-                files_list.append((i, file_entry.path, file_entry.size))
-            
-            session.remove_torrent(handle)
             
             return files_list if files_list else [(0, "video", 0)]
             
@@ -216,4 +219,3 @@ class SearchContentStreaming(SearchContent):
                 f"[dim]{str(e)}[/dim]\n"
                 "[dim]Press 'esc' to close this panel.[/dim]"
             )
-

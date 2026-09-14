@@ -33,8 +33,8 @@ class WelcomeScreen(Screen[str]):
             yield Static(
                 "\n".join(
                     [
-                        "Find and download torrents right from here.",
-                        "Powered by libtorrent and Python ❤️",
+                        "Find torrents and open them in your preferred client.",
+                        "Powered by Python ❤️",
                     ]
                 ),
                 id="subtitle",

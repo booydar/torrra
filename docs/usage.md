@@ -1,6 +1,6 @@
 # Usage
 
-`torrra` provides a streamlined command-line interface for your torrent needs, allowing you to search for, download, and manage torrents directly from your terminal.
+`torrra` provides a streamlined command-line interface for torrent search. It can open a selected magnet in your system-preferred torrent client or stream it through TorrServer and mpv.
 
 To get started, you need to specify an indexer (like Jackett or Prowlarr) and provide its connection details.
 
@@ -84,7 +84,7 @@ Once `torrra` is running (after specifying an indexer), you'll interact with it 
 | :------------ | :------------------------------------------------------------------------- |
 | `↑` / `k`     | Navigate up through the list of search results                             |
 | `↓` / `j`     | Navigate down through the list of search results                           |
-| `Enter` / `l` | Initiate the download for the currently selected torrent                   |
+| `Enter` / `l` | Choose whether to open the torrent client or stream the selected torrent   |
 | `ctrl+u`      | Page up in the results list                                                |
 | `ctrl+d`      | Page down in the results list                                              |
 | `ctrl+t`      | Open the theme switcher to change the application's appearance             |

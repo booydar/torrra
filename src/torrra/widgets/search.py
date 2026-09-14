@@ -9,10 +9,10 @@ from textual.widgets import Input, Static
 from typing_extensions import override
 
 from torrra._types import Indexer, Torrent
-from torrra.core.torrent import get_torrent_manager
 from torrra.indexers.base import BaseIndexer
+from torrra.utils.external import ExternalOpenError, open_with_default_app
 from torrra.utils.helpers import human_readable_size, lazy_import
-from torrra.utils.magnet import resolve_magnet_uri
+from torrra.utils.magnet import ResolvedTorrent, resolve_torrent
 from torrra.widgets.data_table import AutoResizingDataTable
 from torrra.widgets.details_panel import DetailsPanel
 from torrra.widgets.spinner import Spinner
@@ -30,11 +30,6 @@ class SearchContent(Vertical):
         def __init__(self, results: list[Torrent], query: str) -> None:
             self.results: list[Torrent] = results
             self.query: str = query
-            super().__init__()
-
-    class DownloadRequested(Message):
-        def __init__(self, torrent: Torrent) -> None:
-            self.torrent: Torrent = torrent
             super().__init__()
 
     def __init__(self, indexer: Indexer, search_query: str, use_cache: bool):
@@ -88,21 +83,53 @@ class SearchContent(Vertical):
         if not self._details_panel.has_focus:
             return
 
-        if self._selected_torrent:
+        torrent = self._selected_torrent
+        if torrent:
             # uri returned from the indexer
             # might not be a proper magnet uri, resolve anyways
-            raw_magnet_uri = self._selected_torrent.magnet_uri
-            resolved_magnet_uri = await resolve_magnet_uri(raw_magnet_uri)
+            raw_magnet_uri = torrent.magnet_uri
+            resolved = await resolve_torrent(raw_magnet_uri)
 
-            if resolved_magnet_uri is None:
+            if resolved is None:
                 return
 
             # update with resolved magnet_uri
-            self._selected_torrent.magnet_uri = resolved_magnet_uri
+            torrent.magnet_uri = resolved.magnet_uri
 
-            tm = get_torrent_manager()
-            tm.add_torrent(self._selected_torrent)
-            self.post_message(self.DownloadRequested(self._selected_torrent))
+            self._open_in_external_client(torrent, resolved)
+
+    def _open_in_external_client(
+        self,
+        torrent: Torrent,
+        resolved: ResolvedTorrent | None = None,
+    ) -> bool:
+        """Open the selected torrent in the system-preferred application."""
+        open_target = resolved.torrent_path if resolved else None
+        open_target = open_target or torrent.magnet_uri
+        backup_message = (
+            f"[dim]Backup: {resolved.torrent_path}[/dim]\n"
+            if resolved and resolved.torrent_path
+            else ""
+        )
+        try:
+            open_with_default_app(open_target)
+        except ExternalOpenError as exc:
+            self._details_panel.update_content(
+                f"[b]{torrent.title}[/b]\n\n"
+                "[$error]Could not open the torrent client[/]\n\n"
+                f"[dim]{exc}[/dim]\n"
+                f"{backup_message}"
+                "[dim]Press 'esc' to close this panel.[/dim]"
+            )
+            return False
+
+        self._details_panel.update_content(
+            f"[b]{torrent.title}[/b]\n\n"
+            "[b $success]Opened in your preferred torrent client.[/]\n\n"
+            f"{backup_message}"
+            "[dim]Press 'esc' to close this panel.[/dim]"
+        )
+        return True
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
         query = event.value
@@ -176,7 +203,7 @@ class SearchContent(Vertical):
 [b]{self._selected_torrent.title}[/b]
 [b]Size:[/b] {human_readable_size(self._selected_torrent.size)} - [b]Seeders:[/b] {self._selected_torrent.seeders} - [b]Leechers:[/b] {self._selected_torrent.leechers} - [b]Source:[/b] {self._selected_torrent.source}
 
-[dim]Press 'enter' to download or 'esc' to close.[/dim]
+[dim]Press 'enter' to choose how to open it, or 'esc' to close.[/dim]
 """
 
         self._details_panel.update_content(details.strip())

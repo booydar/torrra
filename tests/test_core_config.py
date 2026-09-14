@@ -16,6 +16,20 @@ def test_config_initialization_creates_default_file(mock_config: Config):
 def test_config_get_existing_value(mock_config: Config):
     # test getting a pre-existing value
     assert mock_config.get("general.use_cache") is True
+    assert str(mock_config.get("general.torrent_cache_path")).endswith(
+        "torrra/torrents"
+    )
+
+
+def test_existing_config_gets_torrent_cache_path(mock_config: Config):
+    del mock_config.config["general"]["torrent_cache_path"]
+    mock_config._save_config()
+
+    migrated_config = Config()
+
+    assert str(migrated_config.get("general.torrent_cache_path")).endswith(
+        "torrra/torrents"
+    )
 
 
 def test_config_get_nonexistent_with_default(mock_config: Config):
@@ -65,5 +79,3 @@ def test_config_list_flattens_correctly(mock_config: Config):
     assert "general.theme=new-theme" in config_list
     assert "new.section.key=value" in config_list
     assert "new.section.bool=true" in config_list
-    # check a default value is also present
-    assert "general.download_in_external_client=false" in config_list

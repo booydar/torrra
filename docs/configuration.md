@@ -20,7 +20,7 @@ Here's an example of what your `config.toml` might look like:
 ```toml
 [general]
 download_path = "/home/username/Downloads"    # The default folder where torrents will be saved
-download_in_external_client = false           # If true, opens magnet links in an external torrent client instead of downloading the .torrent file.
+torrent_cache_path = "/home/username/.cache/torrra/torrents" # Backup .torrent files
 theme = "textual-dark"                        # Theme for the application (e.g., "textual-dark", "textual-light", etc.).
 use_cache = true                              # If true, search results will be cached to speed up subsequent searches.
 cache_ttl = 300                               # The time in seconds that search results will be cached.
@@ -37,6 +37,11 @@ api_key = "your-jackett-api-key"              # API key for authentication
 url = "http://localhost:9696"                 # Base URL of the Prowlarr instance
 api_key = "your-prowlarr-api-key"             # API key for authentication
 ```
+
+`torrent_cache_path` stores persistent fallback `.torrent` files. When an
+indexer supplies a `.torrent` file, torrra saves and opens that file. When
+streaming begins from a magnet, torrra saves the metainfo after libtorrent has
+fetched it. Temporary metadata-fetch files are cleaned up automatically.
 
 You can create or edit this file manually with a text editor.
 
@@ -111,11 +116,8 @@ This command would output the currently configured download path.
 
 To set a configuration key to a new value:
 
-```bash
-torrra config set general.download_in_external_client true
-```
-
-This would change the download_in_external_client setting to false. Note that boolean values (true/false) should be provided as such, and strings should be enclosed in quotes if they contain spaces or special characters (though for simple paths, it might not always be necessary depending on your shell).
+Boolean values (`true`/`false`) should be provided as such. Quote strings that
+contain spaces or shell-special characters.
 
 ### Listing All Configuration Values
 
